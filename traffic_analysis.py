@@ -1,7 +1,7 @@
 from ultralytics import YOLO
 import cv2
 
-# Load YOLO model
+# Loading YOLO model
 model = YOLO("yolov8s.pt")
 
 cap = cv2.VideoCapture("traffic.mp4")
@@ -12,7 +12,6 @@ counted_ids = set()
 frame_count = 0
 skip_frames = 2
 
-# store last detections for smooth display
 last_boxes = []
 last_ids = []
 last_classes = []
