@@ -663,6 +663,9 @@ if start:
         processed = 0
 
         start_time = time.perf_counter()
+        last_video_update = 0.0
+        last_dashboard_update = 0.0
+        last_chart_update = 0.0
 
         st.session_state.traffic_report = (
             pd.DataFrame()
@@ -705,17 +708,16 @@ if start:
                     (800, int(h * 800 / w))
                 )
 
-            rgb = cv2.cvtColor(
-                annotated,
-                cv2.COLOR_BGR2RGB
-            )
-
-            video_placeholder.image(
-              rgb.copy(),
-              width="stretch",
-              output_format="JPEG",
-              channels="RGB"
-            )
+            now = time.perf_counter()
+            if processed == 1 or now - last_video_update >= 0.15:
+                ok, jpeg = cv2.imencode(
+                    ".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 80]
+                )
+                if ok:
+                    video_placeholder.image(
+                        jpeg.tobytes(), width="stretch", output_format="JPEG"
+                    )
+                    last_video_update = now
 
             # Save analytics
 
@@ -775,7 +777,9 @@ if start:
 
             # Reduce unnecessary UI refresh
 
-            if processed == 1 or processed % 5 == 0:
+            if processed == 1 or now - last_dashboard_update >= 1.0:
+
+                last_dashboard_update = now
 
                 update_metrics(data, fps)
                 update_advanced(data, timestamp)
@@ -801,13 +805,19 @@ if start:
 
             # Update charts less frequently
 
-            if processed == 1 or processed % 30 == 0:
+            if processed == 1 or now - last_chart_update >= 3.0:
+
+                last_chart_update = now
 
                 update_charts(
                     history, data, processed
                 )
 
         if history:
+
+            ok, jpeg = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 80])
+            if ok:
+                video_placeholder.image(jpeg.tobytes(), width="stretch", output_format="JPEG")
 
             update_metrics(data, fps)
             update_advanced(data, timestamp)
