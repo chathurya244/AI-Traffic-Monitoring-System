@@ -5,11 +5,11 @@ import pandas as pd
 import tempfile
 import os
 import time
+import base64
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 SAMPLE_VIDEO = str(BASE_DIR / "traffic.mp4")
-DEMO_VIDEO = BASE_DIR / "demo_processed.mp4"
 
 st.set_page_config(
     page_title="Traffic AI",
@@ -325,6 +325,19 @@ update_metrics({
 }, 0)
 
 
+def display_live_frame(placeholder, frame):
+    ok, jpeg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 72])
+    if not ok:
+        return False
+    encoded = base64.b64encode(jpeg.tobytes()).decode("ascii")
+    placeholder.markdown(
+        f'<img src="data:image/jpeg;base64,{encoded}" '
+        'style="display:block;width:100%;height:auto;" alt="Traffic analysis frame">',
+        unsafe_allow_html=True,
+    )
+    return True
+
+
 # ---------------- MAIN LAYOUT ----------------
 
 left, right = st.columns([1.6, 1])
@@ -339,19 +352,16 @@ with left:
 
     video_placeholder = st.empty()
 
-    if not start and st.session_state.get("processed_video"):
-        video_placeholder.video(st.session_state.processed_video, format="video/mp4")
-    elif not start and DEMO_VIDEO.is_file():
-        video_placeholder.video(str(DEMO_VIDEO))
-        st.caption("Preprocessed sample demo • Click START ANALYSIS to run live detection.")
+    preview = cv2.VideoCapture(SAMPLE_VIDEO)
+    ret, preview_frame = preview.read()
+    preview.release()
+
+    if ret:
+        display_live_frame(video_placeholder, preview_frame)
     else:
-        preview = cv2.VideoCapture(SAMPLE_VIDEO)
-        ret, preview_frame = preview.read()
-        preview.release()
-        if ret:
-            video_placeholder.image(cv2.cvtColor(preview_frame, cv2.COLOR_BGR2RGB), width="stretch")
-        else:
-            video_placeholder.info("Ready for video analysis")
+        video_placeholder.info(
+            "Ready for video analysis"
+        )
 
     progress = st.progress(0)
     progress_text = st.empty()
@@ -606,10 +616,6 @@ if start:
     cap = None
     temp_path = None
     history = []
-    writer = None
-    output_path = None
-    export_error = None
-    st.session_state.pop("processed_video", None)
 
     try:
 
@@ -710,45 +716,9 @@ if start:
                     (800, int(h * 800 / w))
                 )
 
-            # Encode every analyzed frame at its original sampling rate.
-            # Export failure must not interrupt detection or analytics.
-            if export_error is None:
-                try:
-                    if writer is None:
-                        import imageio_ffmpeg
-                        fd, output_path = tempfile.mkstemp(suffix=".mp4")
-                        os.close(fd)
-                        out_h, out_w = annotated.shape[:2]
-                        out_w -= out_w % 2
-                        out_h -= out_h % 2
-                        writer = imageio_ffmpeg.write_frames(
-                            output_path, (out_w, out_h),
-                            pix_fmt_in="bgr24", pix_fmt_out="yuv420p",
-                            fps=video_fps / frame_skip, codec="libx264",
-                            macro_block_size=2, ffmpeg_log_level="error",
-                            output_params=["-preset", "ultrafast", "-crf", "23", "-movflags", "+faststart"]
-                        )
-                        writer.send(None)
-                    export_frame = cv2.resize(annotated, (out_w, out_h))
-                    writer.send(export_frame.tobytes())
-                except Exception as exc:
-                    export_error = str(exc)
-                    if writer is not None:
-                        try:
-                            writer.close()
-                        except Exception:
-                            pass
-                        writer = None
-
             now = time.perf_counter()
-            if processed == 1 or now - last_video_update >= 0.15:
-                ok, jpeg = cv2.imencode(
-                    ".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 80]
-                )
-                if ok:
-                    video_placeholder.image(
-                        jpeg.tobytes(), width="stretch", output_format="JPEG"
-                    )
+            if processed == 1 or now - last_video_update >= 0.125:
+                if display_live_frame(video_placeholder, annotated):
                     last_video_update = now
 
             # Save analytics
@@ -847,19 +817,7 @@ if start:
 
         if history:
 
-            if writer is not None:
-                try:
-                    writer.close()
-                    writer = None
-                    video_bytes = Path(output_path).read_bytes()
-                    if not video_bytes:
-                        raise RuntimeError("Empty video export")
-                    st.session_state.processed_video = video_bytes
-                    video_placeholder.video(video_bytes, format="video/mp4")
-                except Exception as exc:
-                    export_error = str(exc)
-            if export_error is not None:
-                st.warning("Processed video export unavailable: " + export_error)
+            display_live_frame(video_placeholder, annotated)
 
             update_metrics(data, fps)
             update_advanced(data, timestamp)
@@ -897,14 +855,6 @@ if start:
 
     finally:
 
-        if writer is not None:
-            try:
-                writer.close()
-            except Exception:
-                pass
-        if output_path and os.path.exists(output_path):
-            os.remove(output_path)
-
         if cap is not None:
             cap.release()
 
@@ -920,9 +870,6 @@ if start:
 
 
 # ---------------- REPORT DOWNLOAD ----------------
-
-if st.session_state.get("processed_video"):
-    st.download_button("⬇ DOWNLOAD PROCESSED VIDEO", data=st.session_state.processed_video, file_name="demo_processed.mp4", mime="video/mp4", on_click="ignore")
 
 if not st.session_state.traffic_report.empty:
 
