@@ -645,7 +645,7 @@ if start:
 
         with st.spinner("Initializing AI Traffic Engine..."):
             engine = TrafficEngine(
-                model_path=str(BASE_DIR / "yolov8s.pt"),
+                model_path=str(BASE_DIR / "yolov8n.pt"),
                 confidence=confidence,
                 line_position=line_position
             )
@@ -698,11 +698,11 @@ if start:
 
             h, w = annotated.shape[:2]
 
-            if w > 800:
+            if w > 640:
 
                 annotated = cv2.resize(
                     annotated,
-                    (800, int(h * 800 / w))
+                    (640, int(h * 640 / w))
                 )
 
             rgb = cv2.cvtColor(
