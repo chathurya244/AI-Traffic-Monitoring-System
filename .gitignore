@@ -25,3 +25,4 @@ __pycache__/
 # IDE files
 .vscode/
 .idea/
+!demo_processed.mp4
