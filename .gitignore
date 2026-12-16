@@ -1,3 +1,27 @@
+# Virtual environment
 venv/
-*.mp4
+.venv/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# AI model weights
 *.pt
+
+# Video files
+*.mp4
+!traffic.mp4
+
+# Environment variables and secrets
+.env
+.streamlit/secrets.toml
+
+# Temporary files
+*.log
+*.tmp
+
+# IDE files
+.vscode/
+.idea/
