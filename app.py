@@ -711,8 +711,10 @@ if start:
             )
 
             video_placeholder.image(
-                rgb,
-                width="stretch"
+              rgb.copy(),
+              width="stretch",
+              output_format="JPEG",
+              channels="RGB"
             )
 
             # Save analytics
